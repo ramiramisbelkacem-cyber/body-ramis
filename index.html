@@ -84,6 +84,19 @@
           </div>
         </div>
 
+        <!-- Daily Trainer Message (Yesterday-driven, no guilt) -->
+        <article class="trainer-msg-card" id="trainer-msg-card" aria-label="Daily trainer message">
+          <div class="trainer-msg-top">
+            <span class="section-eyebrow" id="trainer-msg-eyebrow" style="color:var(--amber);">Coach Ramis · Daily Brief</span>
+            <span class="status-label" id="trainer-msg-badge">Day 1</span>
+          </div>
+          <p class="trainer-msg-text" id="trainer-msg-text">Short session, smooth ribs-down control. Let's build your base with zero rush.</p>
+          <div class="trainer-msg-meta">
+            <span class="trainer-voice-badge" id="trainer-msg-sub">3D trainer &amp; voice ready</span>
+            <button class="btn btn-primary btn-sm" id="btn-launch-trainer" type="button">Open 3D Trainer</button>
+          </div>
+        </article>
+
         <!-- Morning Energy Check-In -->
         <article class="card">
           <div class="card-header">
@@ -284,37 +297,71 @@
           <p class="card-sub" id="posture-week-desc" style="margin:10px 0 0;">Focus on smooth control and neutral lower back. Zero wrist or right-hand loading.</p>
         </article>
 
-        <!-- Daily 10-Min Guided Posture Timer -->
+        <!-- Daily 10-Min Guided 3D Posture Trainer -->
         <article class="card" id="card-posture-routine">
-          <div class="card-header">
+          <div class="card-header" style="margin-bottom:10px;">
             <div class="card-title-group">
-              <span class="section-eyebrow">Daily 10-Min Routine</span>
+              <span class="section-eyebrow">Personal Trainer · 3D Studio</span>
               <h2 class="card-title">Guided Posture Session</h2>
             </div>
             <span class="status-label" id="posture-done-badge">Not done</span>
           </div>
 
-          <div class="posture-stage">
-            <div class="ring-wrap">
-              <svg class="ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+          <!-- Adaptive Session / Pain Adjustment Strip -->
+          <div class="adaptive-strip" id="adaptive-strip">
+            <span id="adaptive-strip-text"><strong>Standard session.</strong> Set energy on Today to auto-adapt sets.</span>
+            <button class="ctrl-chip" id="btn-clear-pain-flag" type="button" hidden>Clear flag</button>
+          </div>
+
+          <!-- Interactive 3D Viewport -->
+          <div class="stage3d-wrap">
+            <div class="stage3d-canvas" id="stage3d-canvas" aria-label="Interactive 3D exercise demonstration"></div>
+            <div class="stage3d-top-hud">
+              <span class="stage3d-badge" id="stage3d-spine-badge"><span class="dot-sage"></span> Neutral Spine</span>
+              <span class="stage3d-badge" id="stage3d-rep-badge">Demo · 1×</span>
+            </div>
+            <div class="stage3d-cue-overlay" id="stage3d-cue-overlay">Back flat against wall</div>
+            <span class="stage3d-hint">Drag to rotate · Pinch zoom</span>
+          </div>
+
+          <!-- 3D & Voice Controls -->
+          <div class="stage3d-controls">
+            <div class="stage3d-btn-group">
+              <button class="ctrl-chip is-active" id="btn-view-side" type="button">Side</button>
+              <button class="ctrl-chip" id="btn-view-front" type="button">Front</button>
+              <button class="ctrl-chip" id="btn-cam-reset" type="button" aria-label="Reset camera">Reset Cam</button>
+              <button class="ctrl-chip" id="btn-slowmo" type="button">0.5× Slow</button>
+              <button class="ctrl-chip" id="btn-demo-pause" type="button">Pause Demo</button>
+              <button class="ctrl-chip is-voice-on" id="btn-voice-toggle" type="button" aria-pressed="true">Voice On</button>
+            </div>
+          </div>
+
+          <!-- Active Muscle Legend -->
+          <div class="muscle-legend" id="muscle-legend"></div>
+
+          <!-- Compact Synced Timer + Rep Counter Bar -->
+          <div class="trainer-timer-bar">
+            <div class="trainer-ring-mini">
+              <svg viewBox="0 0 220 220" aria-hidden="true">
                 <circle class="ring-track" cx="110" cy="110" r="96"></circle>
                 <circle class="ring-progress" id="posture-ring" cx="110" cy="110" r="96" stroke-dasharray="603.19" stroke-dashoffset="0"></circle>
               </svg>
-              <div class="ring-center">
-                <span class="ring-phase" id="posture-phase">READY</span>
-                <div class="ring-clock" id="posture-clock">00:35</div>
-                <span class="ring-meta" id="posture-set-meta">Set 1 / 2 · 8–10 reps</span>
-              </div>
+              <span class="trainer-ring-mini-clock" id="posture-clock">00:35</span>
             </div>
-
-            <h3 class="exercise-focus-name" id="posture-ex-name">Wall Slides</h3>
-            <p class="exercise-focus-cue" id="posture-ex-cue">Back flat against the wall, ribs tucked down. Slide forearms up gently without shrugging or arching lower back.</p>
-
-            <div class="btn-row" style="width:100%;">
-              <button class="btn btn-primary" id="btn-posture-start" type="button">Start Routine</button>
-              <button class="btn btn-secondary" id="btn-posture-skip" type="button" style="flex:0 0 82px;">Next</button>
-              <button class="btn btn-secondary" id="btn-posture-reset" type="button" style="flex:0 0 76px;">Reset</button>
+            <div class="trainer-timer-info">
+              <span class="trainer-phase-tag" id="posture-phase">READY</span>
+              <div class="trainer-rep-counter" id="posture-rep-counter">Wall Slides</div>
+              <span class="trainer-set-line" id="posture-set-meta">Set 1 / 2 · 8–10 reps</span>
             </div>
+          </div>
+
+          <h3 class="exercise-focus-name" id="posture-ex-name" style="text-align:left;font-size:1.05rem;">Wall Slides</h3>
+          <p class="exercise-focus-cue" id="posture-ex-cue" style="text-align:left;max-width:none;margin:4px 0 12px;">Back flat against the wall, ribs tucked down. Slide forearms up gently without shrugging or arching lower back.</p>
+
+          <div class="btn-row" style="width:100%;">
+            <button class="btn btn-primary" id="btn-posture-start" type="button">Start Trainer</button>
+            <button class="btn btn-secondary" id="btn-posture-skip" type="button" style="flex:0 0 82px;">Next</button>
+            <button class="btn btn-secondary" id="btn-posture-reset" type="button" style="flex:0 0 76px;">Reset</button>
           </div>
 
           <div class="exercise-list" id="posture-exercise-list"></div>
@@ -789,6 +836,7 @@
         <div class="btn-row">
           <button class="btn btn-secondary btn-sm" id="btn-test-beep" type="button">Test Beep</button>
           <button class="btn btn-secondary btn-sm" id="btn-test-bell" type="button">Test Bell</button>
+          <button class="btn btn-secondary btn-sm" id="btn-test-voice" type="button">Test Voice</button>
         </div>
         <button class="btn btn-secondary btn-block btn-sm" id="btn-enable-notifs" type="button">
           Enable Browser Reminders
@@ -836,12 +884,58 @@
     </div>
   </div>
 
+  <!-- Post-Exercise Trainer Form & Lower-Back Pain Check Modal -->
+  <div class="modal-backdrop is-centered" id="modal-pain-check" hidden role="alertdialog" aria-modal="true" aria-labelledby="pain-check-title">
+    <div class="dialog">
+      <span class="section-eyebrow" style="color:var(--amber);" id="pain-check-eyebrow">Form Check</span>
+      <h2 class="dialog-title" id="pain-check-title" style="margin-top:4px;">Lower back pain? (0–3)</h2>
+      <p class="dialog-sub" id="pain-check-sub">Quick check after finishing this exercise. Your next session adapts automatically.</p>
+
+      <div class="pain-grid" role="radiogroup" aria-label="Lower back pain 0 to 3">
+        <button class="pain-btn pain-0 is-selected" data-pain="0" type="button" role="radio" aria-checked="true">
+          <span class="pain-num">0</span>
+          <span class="pain-lbl">None</span>
+        </button>
+        <button class="pain-btn pain-1" data-pain="1" type="button" role="radio" aria-checked="false">
+          <span class="pain-num">1</span>
+          <span class="pain-lbl">Mild</span>
+        </button>
+        <button class="pain-btn pain-2" data-pain="2" type="button" role="radio" aria-checked="false">
+          <span class="pain-num">2</span>
+          <span class="pain-lbl">Discomfort</span>
+        </button>
+        <button class="pain-btn pain-3" data-pain="3" type="button" role="radio" aria-checked="false">
+          <span class="pain-num">3</span>
+          <span class="pain-lbl">Sharp</span>
+        </button>
+      </div>
+
+      <div class="chip-row" style="justify-content:center;margin-bottom:14px;" id="pain-form-chips">
+        <button class="chip is-active" data-form-tag="Smooth" type="button">Smooth</button>
+        <button class="chip" data-form-tag="Tight hips" type="button">Tight hips</button>
+        <button class="chip" data-form-tag="Arched slightly" type="button">Arched slightly</button>
+      </div>
+
+      <div class="pain-stop-warning" id="pain-stop-warning" hidden>
+        <strong>STOP — Sharp pain detected</strong>
+        Stop this exercise immediately. Do not push through sharp lower-back pain. Rest, walk gently only if pain-free, and consider checking with a doctor or physio if it persists.
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="btn-pain-stop-session" type="button" hidden>Stop Session</button>
+        <button class="btn btn-primary" id="btn-pain-continue" type="button">Save &amp; Continue</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast with optional Undo -->
   <div class="toast" id="toast" role="status" aria-live="polite">
     <span id="toast-msg">Saved</span>
     <button class="toast-undo" id="toast-undo" type="button" hidden>Undo</button>
   </div>
 
+  <script src="./vendor/three.min.js" defer></script>
+  <script src="./trainer3d.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

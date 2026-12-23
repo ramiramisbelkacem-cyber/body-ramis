@@ -1,8 +1,10 @@
-const CACHE_NAME = "body-ramis-v2";
+const CACHE_NAME = "body-ramis-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./vendor/three.min.js",
+  "./trainer3d.js",
   "./app.js",
   "./manifest.json",
   "./icons/icon.svg",

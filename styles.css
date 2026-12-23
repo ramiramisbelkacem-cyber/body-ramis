@@ -2352,3 +2352,436 @@ img {
     border-right: 1px solid var(--line);
   }
 }
+
+/* ============================================================
+   PERSONAL TRAINER MODE & 3D POSTURE STUDIO
+   ============================================================ */
+
+/* Daily Trainer Message (Today View) */
+.trainer-msg-card {
+  background: linear-gradient(155deg, rgba(229, 169, 59, 0.08), rgba(23, 27, 32, 0.98) 58%);
+  border: 1px solid rgba(229, 169, 59, 0.22);
+  border-radius: var(--radius-lg);
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.trainer-msg-card.is-recovery {
+  background: linear-gradient(155deg, rgba(90, 169, 214, 0.10), rgba(23, 27, 32, 0.98) 58%);
+  border-color: rgba(90, 169, 214, 0.24);
+}
+
+.trainer-msg-card.is-strong {
+  background: linear-gradient(155deg, rgba(56, 201, 147, 0.09), rgba(23, 27, 32, 0.98) 58%);
+  border-color: rgba(56, 201, 147, 0.24);
+}
+
+.trainer-msg-card.is-warning {
+  background: linear-gradient(155deg, rgba(226, 109, 92, 0.14), rgba(23, 27, 32, 0.98) 60%);
+  border-color: rgba(226, 109, 92, 0.35);
+}
+
+.trainer-msg-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.trainer-msg-text {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 550;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.trainer-msg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.trainer-voice-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* Adaptive Session Banner inside Posture */
+.adaptive-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+}
+
+.adaptive-strip strong {
+  color: var(--text);
+}
+
+.adaptive-strip.is-floor {
+  background: var(--water-soft);
+  border-color: rgba(90, 169, 214, 0.25);
+  color: #cde6f5;
+}
+
+.adaptive-strip.is-challenge {
+  background: var(--sage-soft);
+  border-color: rgba(56, 201, 147, 0.25);
+  color: #cef5e6;
+}
+
+.adaptive-strip.is-pain-stop {
+  background: var(--danger-soft);
+  border-color: rgba(226, 109, 92, 0.42);
+  color: #ffd5ce;
+}
+
+/* 3D Viewer Stage */
+.stage3d-wrap {
+  position: relative;
+  width: 100%;
+  height: 292px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 25%, #1d232d 0%, #0d1015 80%);
+  border: 1px solid var(--line-strong);
+  margin-bottom: 10px;
+}
+
+.stage3d-canvas {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+.stage3d-top-hud {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.stage3d-badge {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(11, 13, 15, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--line);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage3d-badge .dot-sage {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sage);
+}
+
+.stage3d-badge .dot-amber {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.stage3d-hint {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  z-index: 4;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: rgba(243, 244, 246, 0.6);
+  background: rgba(11, 13, 15, 0.62);
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+}
+
+.stage3d-cue-overlay {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 4;
+  max-width: 65%;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 13, 15, 0.80);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(229, 169, 59, 0.28);
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: var(--amber);
+  pointer-events: none;
+}
+
+.stage3d-cue-overlay.is-rest {
+  border-color: rgba(90, 169, 214, 0.35);
+  color: var(--water);
+}
+
+.stage3d-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.stage3d-btn-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.stage3d-btn-group .ctrl-chip {
+  justify-content: center;
+  padding: 0 8px;
+}
+
+.ctrl-chip {
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ctrl-chip.is-active {
+  background: var(--amber-soft);
+  border-color: rgba(229, 169, 59, 0.4);
+  color: var(--amber);
+}
+
+.ctrl-chip.is-voice-on {
+  background: var(--sage-soft);
+  border-color: rgba(56, 201, 147, 0.38);
+  color: var(--sage);
+}
+
+/* Muscle Legend Row */
+.muscle-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.muscle-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.muscle-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Compact Synchronized Timer Bar under 3D Figure */
+.trainer-timer-bar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+
+.trainer-ring-mini {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trainer-ring-mini svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.trainer-ring-mini-clock {
+  position: absolute;
+  font-size: 1.05rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.trainer-timer-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.trainer-phase-tag {
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.trainer-phase-tag.is-rest { color: var(--water); }
+.trainer-phase-tag.is-done { color: var(--sage); }
+
+.trainer-rep-counter {
+  font-size: 1rem;
+  font-weight: 750;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.trainer-set-line {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Pain Check Modal (0-3) */
+.pain-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pain-btn {
+  min-height: 70px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.pain-btn:active {
+  transform: scale(0.95);
+}
+
+.pain-num {
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.pain-lbl {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pain-btn.is-selected.pain-0 {
+  background: var(--sage-soft);
+  border-color: var(--sage);
+  color: var(--sage);
+}
+
+.pain-btn.is-selected.pain-1 {
+  background: var(--water-soft);
+  border-color: var(--water);
+  color: var(--water);
+}
+
+.pain-btn.is-selected.pain-2 {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.pain-btn.is-selected.pain-3 {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.pain-stop-warning {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  border: 1px solid rgba(226, 109, 92, 0.45);
+  color: #ffe0db;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  margin-bottom: 14px;
+  text-align: left;
+}
+
+.pain-stop-warning strong {
+  color: #ff9a8a;
+  display: block;
+  margin-bottom: 3px;
+}
+
+/* Fallback 3D Card */
+.stage3d-fallback {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  gap: 8px;
+}

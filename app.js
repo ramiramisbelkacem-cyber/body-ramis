@@ -250,7 +250,12 @@
         dosePmLabel: "Evening dose",
         baselineWeight: 77.0,
         installDismissed: false,
-        notifsEnabled: false
+        notifsEnabled: false,
+        voiceEnabled: true
+      },
+      trainer: {
+        lastPain: {}, // { wall_slides: 0..3, glute_bridges: 0..3, dead_bugs: 0..3 }
+        history: []
       },
       quickMeals: DEFAULT_QUICK_MEALS.map((m) => ({ ...m })),
       days: {},
@@ -271,6 +276,10 @@
         ...base,
         ...parsed,
         settings: { ...base.settings, ...(parsed.settings || {}) },
+        trainer: {
+          lastPain: { ...(parsed.trainer?.lastPain || {}) },
+          history: Array.isArray(parsed.trainer?.history) ? parsed.trainer.history : []
+        },
         quickMeals: Array.isArray(parsed.quickMeals) && parsed.quickMeals.length ? parsed.quickMeals : base.quickMeals,
         days: parsed.days && typeof parsed.days === "object" ? parsed.days : {},
         weights: Array.isArray(parsed.weights) ? parsed.weights : [],
@@ -572,12 +581,23 @@
     window.scrollTo({ top: 0, behavior: "instant" });
     if (viewName === "progress") renderProgress();
     if (viewName === "diet") renderDiet();
-    if (viewName === "posture") renderPosture();
+    if (viewName === "posture") {
+      ensureTrainer3D();
+      if (trainer3d) trainer3d.setVisible(true);
+      renderPosture();
+    } else if (trainer3d) {
+      trainer3d.setVisible(false);
+    }
     if (viewName === "today") renderToday();
   }
 
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.nav));
+  });
+
+  document.getElementById("btn-launch-trainer").addEventListener("click", () => {
+    switchView("posture");
+    setTimeout(() => document.getElementById("card-posture-routine").scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   });
 
   document.getElementById("snap-posture").addEventListener("click", () => switchView("posture"));
@@ -759,8 +779,13 @@
       saveState();
       soundTick();
       renderToday();
+      if (!pRunning && !pComplete) {
+        resetPostureSession(true);
+      }
       if (val <= 2) {
-        showToast("Low-energy mode — walk only counts today.");
+        showToast("Floor Edition active — 1 set, walk counts.");
+      } else if (val >= 4) {
+        showToast(`Energy ${val}/5 — Challenge mode unlocked!`);
       } else {
         showToast(`Energy set to ${val}/5`);
       }
@@ -781,6 +806,7 @@
     const day = getDay(todayKey());
     const totals = computeDayTotals(day);
     const e = day.energy;
+    renderTrainerMessage();
 
     // Energy buttons
     document.querySelectorAll(".energy-btn").forEach((btn) => {
@@ -797,22 +823,22 @@
 
     if (e === null) {
       badge.textContent = "Not set";
-      guidance.innerHTML = `Tap 1–5 to calibrate today. On low-energy days (1–2), the plan shrinks automatically — <strong>walk only counts as a win.</strong>`;
+      guidance.innerHTML = `Tap 1–5 to calibrate today. On low-energy days (1–2), trainer switches to <strong>Floor Edition (1 set)</strong> and walk only counts as a win.`;
       postureCard.classList.remove("card-dimmed");
     } else if (e <= 2) {
-      badge.textContent = "Shrunk · Low Energy";
+      badge.textContent = "Floor Edition";
       badge.classList.add("is-water");
-      guidance.innerHTML = `<strong>Recovery day active.</strong> A simple walk + doses + sleep window is a complete win. Boxing and full posture are optional today — zero guilt.`;
-      postureCard.classList.add("card-dimmed");
+      guidance.innerHTML = `<strong>Recovery day active.</strong> Trainer shrunk Posture to <strong>1 easy set</strong> (Floor Edition). A walk + doses + sleep window is a complete win today.`;
+      postureCard.classList.remove("card-dimmed");
     } else if (e === 3) {
       badge.textContent = "Standard Plan";
       badge.classList.add("is-active");
-      guidance.innerHTML = `<strong>Steady day.</strong> Hit posture (10m), walk, protein target, doses, and protect 20:15–21:00 sleep.`;
+      guidance.innerHTML = `<strong>Steady day.</strong> Standard posture session, walk, protein target, doses, and protect 20:15–21:00 sleep.`;
       postureCard.classList.remove("card-dimmed");
     } else {
-      badge.textContent = e === 5 ? "Peak Day" : "Full Plan";
+      badge.textContent = e === 5 ? "Peak Challenge" : "Full + Challenge";
       badge.classList.add("is-done");
-      guidance.innerHTML = `<strong>High energy.</strong> Execute the full posture level, add boxing rounds if desired, and stay sharp on BAC blocks.`;
+      guidance.innerHTML = `<strong>High energy.</strong> Trainer unlocked the <strong>full session + extra hold challenge</strong>. Stay sharp on BAC blocks and protect sleep.`;
       postureCard.classList.remove("card-dimmed");
     }
 
@@ -1206,74 +1232,523 @@
   });
 
   /* ============================================================
-     MODULE 1: POSTURE & STUDY TIMER
+     MODULE 1: PERSONAL TRAINER, 3D POSTURE STUDIO & STUDY TIMER
      ============================================================ */
+  const TRAINER_META = {
+    wall_slides: {
+      voiceName: "Wall slides",
+      defaultReps: 8,
+      holdRatio: 0.14,
+      introCue: "Back flat against the wall, ribs down. Keep your right hand light and relaxed.",
+      formCues: ["ribs down", "slow control", "no shrugging", "chin tucked", "slide smooth"],
+      muscles: [
+        { label: "Upper Back", color: "#e5a93b" },
+        { label: "Deep Core", color: "#38c993" },
+        { label: "Neutral Spine", color: "#38c993" },
+        { label: "Right Wrist Safe", color: "#e5a93b" }
+      ],
+      fallbackDesc: "Stand back flat to wall · glide elbows W → Y smoothly · zero wrist load."
+    },
+    glute_bridges: {
+      voiceName: "Glute bridges",
+      defaultReps: 10,
+      holdRatio: 0.24,
+      introCue: "Feet flat, tuck pelvis slightly first. Drive through heels to a straight line — never arch the lower back.",
+      formCues: ["squeeze glutes", "ribs down", "slow lower", "neutral line", "heels down"],
+      muscles: [
+        { label: "Glutes", color: "#e5a93b" },
+        { label: "Deep Core", color: "#38c993" },
+        { label: "Neutral Spine", color: "#38c993" }
+      ],
+      fallbackDesc: "Lie flat, knees bent · tuck pelvis, lift hips to straight line · hold & lower slowly."
+    },
+    dead_bugs: {
+      voiceName: "Dead bugs",
+      defaultReps: 8,
+      holdRatio: 0.18,
+      introCue: "Press lower back gently into the mat. Reach slowly opposite arm and leg with right hand relaxed.",
+      formCues: ["back flat", "slow control", "exhale long", "ribs down", "right hand relaxed"],
+      muscles: [
+        { label: "Deep Core", color: "#38c993" },
+        { label: "Neutral Spine", color: "#38c993" },
+        { label: "Right Wrist Safe", color: "#e5a93b" }
+      ],
+      fallbackDesc: "Lie flat, knees at 90° · slowly extend opposite arm & leg · keep lower back flat."
+    }
+  };
+
+  /* ---------------- Voice Coach (Web Speech API) ---------------- */
+  let speechVoice = null;
+  function loadBestVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    speechVoice =
+      voices.find((v) => /en[-_]US/i.test(v.lang) && /Google|Samantha|Aaron|Daniel|Natural|Enhanced/i.test(v.name)) ||
+      voices.find((v) => /en[-_]/i.test(v.lang)) ||
+      voices[0] ||
+      null;
+    return speechVoice;
+  }
+  if ("speechSynthesis" in window) {
+    loadBestVoice();
+    window.speechSynthesis.addEventListener?.("voiceschanged", loadBestVoice);
+  }
+
+  function cancelSpeech() {
+    try {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    } catch {}
+  }
+
+  function speakCue(text, opts = {}) {
+    if (!opts.force && (!state.settings.voiceEnabled || !state.settings.soundEnabled)) return;
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
+    try {
+      if (opts.interrupt) window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(String(text));
+      if (!speechVoice) loadBestVoice();
+      if (speechVoice) utt.voice = speechVoice;
+      utt.lang = speechVoice?.lang || "en-US";
+      utt.rate = opts.rate ?? 1.02;
+      utt.pitch = opts.pitch ?? 1.0;
+      utt.volume = opts.volume ?? 0.95;
+      window.speechSynthesis.speak(utt);
+    } catch {}
+  }
+
+  /* ---------------- 3D Engine Instance ---------------- */
+  let trainer3d = null;
+  let trainer3dView = "side";
+  let trainer3dSlowMo = false;
+  let trainer3dDemoPlaying = true;
+  let trainer3dUnavailable = false;
+
+  function render3DFallback(reason) {
+    trainer3dUnavailable = true;
+    const host = document.getElementById("stage3d-canvas");
+    const plan = getAdaptivePlan();
+    const ex = plan.exercises[pExIdx] || plan.exercises[0];
+    const meta = TRAINER_META[ex.id] || TRAINER_META.wall_slides;
+    host.innerHTML = `
+      <div class="stage3d-fallback">
+        <strong style="color:var(--text);font-size:0.95rem;">${escapeHtml(ex.name)}</strong>
+        <span>${escapeHtml(meta.fallbackDesc)}</span>
+        <span style="font-size:0.72rem;color:var(--text-muted);">${escapeHtml(reason || "3D view unavailable")}</span>
+      </div>
+    `;
+  }
+
+  function ensureTrainer3D() {
+    if (trainer3d || trainer3dUnavailable) return trainer3d;
+    const host = document.getElementById("stage3d-canvas");
+    if (!host || !window.BodyRamis3D) return null;
+    trainer3d = new window.BodyRamis3D(host, {
+      onFallback: render3DFallback
+    });
+    if (!trainer3d.supported) {
+      trainer3d = null;
+    } else {
+      trainer3d.setView(trainer3dView);
+      trainer3d.setSlowMo(trainer3dSlowMo);
+      trainer3d.setPlaying(trainer3dDemoPlaying);
+      sync3DToCurrentExercise();
+    }
+    return trainer3d;
+  }
+
+  /* ---------------- Daily Trainer Message (No-guilt, Yesterday-aware) ---------------- */
+  function renderTrainerMessage() {
+    const card = document.getElementById("trainer-msg-card");
+    const eyebrow = document.getElementById("trainer-msg-eyebrow");
+    const badge = document.getElementById("trainer-msg-badge");
+    const text = document.getElementById("trainer-msg-text");
+    const sub = document.getElementById("trainer-msg-sub");
+    if (!card) return;
+
+    const today = todayKey();
+    const yKey = addDays(today, -1);
+    const yDay = state.days[yKey];
+    const tDay = getDay(today);
+    const painMap = state.trainer?.lastPain || {};
+    const maxPain = Math.max(0, ...Object.values(painMap).map((v) => Number(v) || 0));
+    const historyKeys = Object.keys(state.days).filter((k) => k < today && hasAnyData(state.days[k]));
+
+    card.className = "trainer-msg-card";
+    badge.className = "status-label";
+
+    if (maxPain >= 3) {
+      card.classList.add("is-warning");
+      eyebrow.textContent = "Coach Alert · Lower Back";
+      eyebrow.style.color = "var(--danger)";
+      badge.textContent = "Pain Flag 3/3";
+      badge.classList.add("is-active");
+      text.textContent = "Sharp lower-back pain was flagged in your last check. Skip that movement today, focus on calm breathing or a light walk, and clear the flag only when pain-free.";
+      sub.textContent = "Safety first · Zero pressure";
+      return;
+    }
+
+    if (maxPain === 2) {
+      card.classList.add("is-recovery");
+      eyebrow.textContent = "Coach Ramis · Gentle Mode";
+      eyebrow.style.color = "var(--water)";
+      badge.textContent = "Ease Back";
+      badge.classList.add("is-water");
+      text.textContent = "Your lower back had mild discomfort last session. Today I shortened the hold and softened range cues — slow exhales, zero forcing.";
+      sub.textContent = "Adaptive 3D cues active";
+      return;
+    }
+
+    eyebrow.style.color = "var(--amber)";
+    if (historyKeys.length === 0) {
+      eyebrow.textContent = "Coach Ramis · Day 1";
+      badge.textContent = "Fresh Start";
+      badge.classList.add("is-active");
+      text.textContent = "Welcome, Ramis. Short 3D-guided session, smooth ribs-down control, right hand relaxed. Let's build a rock-solid base for BAC season.";
+      sub.textContent = "3D trainer & voice cues ready";
+    } else if (!yDay || !hasAnyData(yDay)) {
+      eyebrow.textContent = "Coach Ramis · Clean Slate";
+      badge.textContent = "No Guilt";
+      text.textContent = "Yesterday is just data — no lost streak, no guilt. Open today with one easy win: check energy, take your walk, or run a short 3D set.";
+      sub.textContent = tDay.energy && tDay.energy <= 2 ? "Floor Edition ready (1 set)" : "10-min 3D session waiting";
+    } else {
+      const yScore = computeDayScore(yDay);
+      if (yDay.energy !== null && yDay.energy <= 2 && yDay.walkDone) {
+        card.classList.add("is-recovery");
+        eyebrow.textContent = "Coach Ramis · Smart Pacing";
+        eyebrow.style.color = "var(--water)";
+        badge.textContent = `Yday E${yDay.energy}`;
+        badge.classList.add("is-water");
+        text.textContent = "Smart call yesterday — energy was low and you still got your walk done. That protects consistency. Check how you feel today before pushing.";
+        sub.textContent = "Low-energy win counted";
+      } else if (yScore.score >= 78) {
+        card.classList.add("is-strong");
+        eyebrow.textContent = "Coach Ramis · Momentum";
+        eyebrow.style.color = "var(--sage)";
+        badge.textContent = `Yday ${yScore.score}`;
+        badge.classList.add("is-done");
+        text.textContent = `Strong day yesterday (energy ${yDay.energy ?? "—"}, ${yDay.postureDone ? "posture done" : "solid effort"}). Today, keep it boring and repeatable — smooth reps beat rushing.`;
+        sub.textContent = tDay.energy >= 4 ? "Progression challenge unlocked" : "3D form coach standing by";
+      } else {
+        eyebrow.textContent = "Coach Ramis · Daily Brief";
+        badge.textContent = `Yday ${yScore.score}`;
+        badge.classList.add("is-active");
+        text.textContent = `Good data yesterday (${yDay.walkDone ? "walk hit" : "light day"}${yDay.postureDone ? ", posture done" : ""}). Today just focus on smooth ribs-down control and hit your protein anchor.`;
+        sub.textContent = "Adaptive plan synced to energy";
+      }
+    }
+  }
+
+  /* ---------------- Adaptive Session Engine ---------------- */
   let selectedPostureWeek = getUnlockedWeek();
+
+  function parseTargetReps(repsStr, fallback) {
+    const m = String(repsStr || "").match(/(\d+)/);
+    return m ? Math.max(4, Math.min(16, Number(m[1]))) : fallback;
+  }
+
+  function getAdaptivePlan() {
+    const base = POSTURE_WEEKS[Math.min(8, Math.max(1, selectedPostureWeek)) - 1];
+    const day = getDay(todayKey());
+    const e = day.energy;
+    const lastPain = state.trainer?.lastPain || {};
+
+    let mode = "standard"; // "floor" | "standard" | "challenge"
+    let modeLabel = "Standard session";
+    let modeDesc = "Normal unlocked week volume. Tap energy on Today to auto-adapt.";
+    let setDelta = 0;
+    let workDelta = 0;
+    let extraHold = 0;
+
+    if (e !== null && e <= 2) {
+      mode = "floor";
+      modeLabel = "Floor Edition · 1 set";
+      modeDesc = "Low energy detected — shrunk to 1 calm set per exercise. Walk only counts as a win.";
+      workDelta = -5;
+    } else if (e !== null && e >= 4) {
+      mode = "challenge";
+      modeLabel = e === 5 ? "Peak Challenge" : "Full + Challenge";
+      modeDesc = "High energy — full sets plus +1s top hold challenge & slower eccentric control.";
+      workDelta = 5;
+      extraHold = 0.08;
+    }
+
+    const exercises = base.exercises.map((ex) => {
+      const meta = TRAINER_META[ex.id] || TRAINER_META.wall_slides;
+      const pain = Number(lastPain[ex.id] || 0);
+      let sets = mode === "floor" ? 1 : Math.max(1, ex.sets + setDelta);
+      let workSec = Math.max(25, base.workSec + workDelta);
+      let restSec = mode === "floor" ? Math.max(20, base.restSec - 5) : base.restSec;
+      let repsLabel = ex.reps;
+      let cue = ex.cue;
+      let targetReps = parseTargetReps(ex.reps, meta.defaultReps);
+
+      if (mode === "challenge") {
+        repsLabel = ex.reps.includes("hold") ? ex.reps : `${ex.reps} · +1s hold`;
+      }
+      if (mode === "floor") {
+        repsLabel = `${Math.max(5, targetReps - 2)} gentle reps`;
+        targetReps = Math.max(5, targetReps - 2);
+      }
+
+      if (pain >= 3) {
+        cue = "STOP WARNING: Sharp lower-back pain was logged on this exercise. Skip it today and rest until pain-free.";
+      } else if (pain === 2) {
+        sets = Math.min(sets, 2);
+        workSec = Math.max(25, workSec - 5);
+        cue = `Adjusted for lower-back comfort (pain 2 last time): smaller range, exhale long, zero arching. ${ex.cue}`;
+      }
+
+      const repDurationSec = Math.max(2.8, workSec / Math.max(1, targetReps));
+      const holdRatio = Math.min(0.32, meta.holdRatio + extraHold);
+
+      return {
+        ...ex,
+        sets,
+        workSec,
+        restSec,
+        reps: repsLabel,
+        targetReps,
+        repDurationSec,
+        holdRatio,
+        cue,
+        lastPain: pain,
+        meta
+      };
+    });
+
+    return {
+      ...base,
+      mode,
+      modeLabel,
+      modeDesc,
+      exercises
+    };
+  }
+
+  /* ---------------- Posture Timer & Trainer Sync State ---------------- */
   let pExIdx = 0;
   let pSetNum = 1;
   let pIsRest = false;
   let pComplete = false;
   let pRunning = false;
-  let pRemain = POSTURE_WEEKS[selectedPostureWeek - 1].workSec;
-  let pTotalDur = POSTURE_WEEKS[selectedPostureWeek - 1].workSec;
+  let pTotalDur = getAdaptivePlan().exercises[0].workSec;
+  let pRemain = pTotalDur;
   let pEndAt = null;
   let pInterval = null;
   let pLastCountdownBeep = null;
+  let pLastSpokenRep = 0;
+  let pLastRestBeep = null;
+  let pCurrentCueText = "Back flat against wall";
+  let pPendingPainEx = null;
+  let pPendingAdvanceCtx = null;
+  let pSelectedPain = 0;
+  let pSelectedFormTag = "Smooth";
 
-  function currentWeekPlan() {
-    return POSTURE_WEEKS[Math.min(8, Math.max(1, selectedPostureWeek)) - 1];
+  function sync3DToCurrentExercise() {
+    if (!trainer3d) return;
+    const plan = getAdaptivePlan();
+    const ex = plan.exercises[pExIdx] || plan.exercises[0];
+    trainer3d.setExercise(ex.id, {
+      holdRatio: ex.holdRatio,
+      repDurationSec: ex.repDurationSec
+    });
+    trainer3d.setRestMode(pIsRest || pComplete);
+    if (pRunning && !pIsRest && !pComplete) {
+      const elapsed = Math.max(0, pTotalDur - pRemain);
+      trainer3d.setSyncedPhase(elapsed / ex.repDurationSec);
+    } else {
+      trainer3d.setSyncedPhase(null);
+    }
   }
 
   function resetPostureSession(keepWeek = true) {
     pRunning = false;
     clearInterval(pInterval);
+    cancelSpeech();
     releaseWakeLock();
     if (!keepWeek) selectedPostureWeek = getUnlockedWeek();
-    const plan = currentWeekPlan();
+    const plan = getAdaptivePlan();
     pExIdx = 0;
     pSetNum = 1;
     pIsRest = false;
     pComplete = false;
-    pTotalDur = plan.workSec;
-    pRemain = plan.workSec;
+    const ex = plan.exercises[0];
+    pTotalDur = ex.workSec;
+    pRemain = ex.workSec;
     pLastCountdownBeep = null;
+    pLastSpokenRep = 0;
+    pLastRestBeep = null;
+    pCurrentCueText = ex.meta.formCues[0] || "Ribs down";
+    sync3DToCurrentExercise();
     renderPosture();
   }
 
+  function finishPostureRoutine() {
+    const plan = getAdaptivePlan();
+    pRunning = false;
+    pComplete = true;
+    pRemain = 0;
+    clearInterval(pInterval);
+    releaseWakeLock();
+    const d = getDay(todayKey(), true);
+    d.postureDone = true;
+    d.postureWeek = plan.week;
+    saveState();
+    soundComplete();
+    speakCue(`Session complete. Great work, Ramis. Tall posture, strong recovery.`, { interrupt: true });
+    sendNotification("Posture Complete", `Week ${plan.week} (${plan.title}) done.`);
+    sync3DToCurrentExercise();
+    renderPosture();
+    renderToday();
+    showToast(`Week ${plan.week} posture routine done!`);
+  }
+
+  function openPainCheckModal(ex, isLastExercise) {
+    pRunning = false;
+    clearInterval(pInterval);
+    releaseWakeLock();
+    pPendingPainEx = ex;
+    pPendingAdvanceCtx = { isLastExercise };
+    pSelectedPain = 0;
+    pSelectedFormTag = "Smooth";
+
+    document.getElementById("pain-check-eyebrow").textContent = `After ${ex.name}`;
+    document.getElementById("pain-check-title").textContent = "Lower back pain? (0–3)";
+    document.getElementById("pain-check-sub").textContent = isLastExercise
+      ? "Final check before finishing today's session."
+      : "Quick form check — your next session adapts automatically.";
+    document.getElementById("pain-stop-warning").hidden = true;
+    document.getElementById("btn-pain-stop-session").hidden = true;
+    document.getElementById("btn-pain-continue").textContent = isLastExercise ? "Save & Finish" : "Save & Next Exercise";
+
+    document.querySelectorAll(".pain-btn").forEach((b) => {
+      const sel = Number(b.dataset.pain) === 0;
+      b.classList.toggle("is-selected", sel);
+      b.setAttribute("aria-checked", String(sel));
+    });
+    document.querySelectorAll("#pain-form-chips .chip").forEach((c) => {
+      c.classList.toggle("is-active", c.dataset.formTag === "Smooth");
+    });
+
+    openModal("modal-pain-check");
+    speakCue(`${ex.name} complete. Check in: any lower back pain from zero to three?`, { interrupt: true });
+  }
+
+  document.querySelectorAll(".pain-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pSelectedPain = Number(btn.dataset.pain);
+      document.querySelectorAll(".pain-btn").forEach((b) => {
+        const sel = Number(b.dataset.pain) === pSelectedPain;
+        b.classList.toggle("is-selected", sel);
+        b.setAttribute("aria-checked", String(sel));
+      });
+      const isSharp = pSelectedPain >= 3;
+      document.getElementById("pain-stop-warning").hidden = !isSharp;
+      document.getElementById("btn-pain-stop-session").hidden = !isSharp;
+      document.getElementById("btn-pain-continue").textContent = isSharp
+        ? "Log Flag & Rest"
+        : (pPendingAdvanceCtx?.isLastExercise ? "Save & Finish" : "Save & Next Exercise");
+      if (isSharp) {
+        speakCue("Stop immediately. Sharp lower back pain means rest today.", { interrupt: true });
+      }
+    });
+  });
+
+  document.querySelectorAll("#pain-form-chips .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      pSelectedFormTag = chip.dataset.formTag;
+      document.querySelectorAll("#pain-form-chips .chip").forEach((c) => c.classList.toggle("is-active", c === chip));
+    });
+  });
+
+  function savePainCheckAndProceed(stopSession = false) {
+    if (pPendingPainEx) {
+      const exId = pPendingPainEx.id;
+      const d = getDay(todayKey(), true);
+      if (!d.exerciseChecks) d.exerciseChecks = {};
+      d.exerciseChecks[exId] = {
+        pain: pSelectedPain,
+        form: pSelectedFormTag,
+        time: nowHM()
+      };
+      if (!state.trainer) state.trainer = { lastPain: {}, history: [] };
+      state.trainer.lastPain[exId] = pSelectedPain;
+      state.trainer.history.unshift({
+        date: todayKey(),
+        exerciseId: exId,
+        pain: pSelectedPain,
+        form: pSelectedFormTag
+      });
+      state.trainer.history = state.trainer.history.slice(0, 60);
+      saveState();
+    }
+
+    const wasLast = Boolean(pPendingAdvanceCtx?.isLastExercise);
+    const painLogged = pSelectedPain;
+    pPendingPainEx = null;
+    pPendingAdvanceCtx = null;
+    closeModal("modal-pain-check");
+
+    if (stopSession || painLogged >= 3) {
+      showToast("Sharp pain flagged — session stopped safely.");
+      renderToday();
+      renderPosture();
+      return;
+    }
+
+    if (painLogged === 2) {
+      showToast("Discomfort logged — next session adjusted gently.");
+    }
+
+    if (wasLast) {
+      finishPostureRoutine();
+    } else {
+      const plan = getAdaptivePlan();
+      pExIdx = Math.min(plan.exercises.length - 1, pExIdx + 1);
+      pSetNum = 1;
+      pIsRest = false;
+      const nextEx = plan.exercises[pExIdx];
+      pTotalDur = nextEx.workSec;
+      pRemain = nextEx.workSec;
+      pLastCountdownBeep = null;
+      pLastSpokenRep = 0;
+      pCurrentCueText = nextEx.meta.formCues[0] || "Ribs down";
+      sync3DToCurrentExercise();
+      renderPosture();
+      startPostureInterval(true);
+    }
+  }
+
+  document.getElementById("btn-pain-continue").addEventListener("click", () => savePainCheckAndProceed(false));
+  document.getElementById("btn-pain-stop-session").addEventListener("click", () => savePainCheckAndProceed(true));
+
   function advancePostureStep(manualSkip = false) {
-    const plan = currentWeekPlan();
+    const plan = getAdaptivePlan();
     const ex = plan.exercises[pExIdx];
 
     if (pComplete) return;
 
     if (!pIsRest) {
-      // Completed a work set
       if (!manualSkip) soundBeep();
 
       const moreSets = pSetNum < ex.sets;
       const moreExercises = pExIdx < plan.exercises.length - 1;
 
       if (!moreSets && !moreExercises) {
-        // Routine finished!
-        pRunning = false;
-        pComplete = true;
-        pRemain = 0;
-        clearInterval(pInterval);
-        releaseWakeLock();
-        const d = getDay(todayKey(), true);
-        d.postureDone = true;
-        d.postureWeek = plan.week;
-        saveState();
-        soundComplete();
-        sendNotification("Posture Complete", `Week ${plan.week} (${plan.title}) done.`);
-        renderPosture();
-        renderToday();
-        showToast(`Week ${plan.week} posture routine done!`);
+        if (!manualSkip) {
+          openPainCheckModal(ex, true);
+        } else {
+          finishPostureRoutine();
+        }
+        return;
+      }
+
+      if (!moreSets && moreExercises && !manualSkip) {
+        openPainCheckModal(ex, false);
         return;
       }
 
       if (manualSkip) {
-        // Jump straight to next set or exercise on manual skip
         if (moreSets) {
           pSetNum++;
         } else {
@@ -1281,16 +1756,22 @@
           pSetNum = 1;
         }
         pIsRest = false;
-        pTotalDur = plan.workSec;
-        pRemain = plan.workSec;
+        const nextEx = plan.exercises[pExIdx];
+        pTotalDur = nextEx.workSec;
+        pRemain = nextEx.workSec;
         pLastCountdownBeep = null;
+        pLastSpokenRep = 0;
+        pCurrentCueText = nextEx.meta.formCues[0] || "Ribs down";
         if (pRunning) pEndAt = Date.now() + pRemain * 1000;
       } else {
         // Enter rest timer
         pIsRest = true;
-        pTotalDur = plan.restSec;
-        pRemain = plan.restSec;
+        pTotalDur = ex.restSec;
+        pRemain = ex.restSec;
         pLastCountdownBeep = null;
+        pLastRestBeep = null;
+        pCurrentCueText = "Shake out & breathe";
+        speakCue(`Nice control, Ramis. Set complete. Rest ${ex.restSec} seconds.`, { interrupt: true });
         if (state.settings.autoAdvance && pRunning) {
           pEndAt = Date.now() + pRemain * 1000;
         } else {
@@ -1299,7 +1780,7 @@
         }
       }
     } else {
-      // Rest finished -> advance to next set or next exercise
+      // Rest finished -> advance to next set or exercise
       if (!manualSkip) soundRestEnd();
       const moreSets = pSetNum < ex.sets;
       if (moreSets) {
@@ -1309,9 +1790,13 @@
         pSetNum = 1;
       }
       pIsRest = false;
-      pTotalDur = plan.workSec;
-      pRemain = plan.workSec;
+      const nextEx = plan.exercises[pExIdx];
+      pTotalDur = nextEx.workSec;
+      pRemain = nextEx.workSec;
       pLastCountdownBeep = null;
+      pLastSpokenRep = 0;
+      pCurrentCueText = nextEx.meta.formCues[0] || "Ribs down";
+      speakCue(`Set ${pSetNum}, ${nextEx.meta.voiceName}. Begin.`, { interrupt: true });
       if (state.settings.autoAdvance && pRunning) {
         pEndAt = Date.now() + pRemain * 1000;
       } else if (!state.settings.autoAdvance) {
@@ -1319,13 +1804,74 @@
         clearInterval(pInterval);
       }
     }
+    sync3DToCurrentExercise();
     renderPosture();
+  }
+
+  function startPostureInterval(announceExercise = false) {
+    const plan = getAdaptivePlan();
+    const ex = plan.exercises[pExIdx];
+    pRunning = true;
+    pEndAt = Date.now() + pRemain * 1000;
+    requestWakeLock();
+    soundTick();
+    if (announceExercise && !pIsRest) {
+      speakCue(`${ex.meta.voiceName}. ${ex.meta.introCue}`, { interrupt: true });
+      pLastSpokenRep = 0;
+    }
+    sync3DToCurrentExercise();
+    renderPosture();
+    clearInterval(pInterval);
+    pInterval = setInterval(() => {
+      pRemain = Math.max(0, (pEndAt - Date.now()) / 1000);
+      const secInt = Math.ceil(pRemain);
+      const curPlan = getAdaptivePlan();
+      const curEx = curPlan.exercises[pExIdx];
+
+      if (!pIsRest && !pComplete) {
+        const elapsed = Math.max(0, pTotalDur - pRemain);
+        const curRepFloat = elapsed / curEx.repDurationSec;
+        const curRep = Math.min(curEx.targetReps, Math.floor(curRepFloat) + 1);
+        if (trainer3d) trainer3d.setSyncedPhase(curRepFloat);
+
+        // Speak rep count + occasional crisp form reminder synced to rep start!
+        if (curRep > pLastSpokenRep && pRemain > 3) {
+          pLastSpokenRep = curRep;
+          const cueIdx = (curRep - 1) % curEx.meta.formCues.length;
+          const formCue = curEx.meta.formCues[cueIdx];
+          pCurrentCueText = formCue.charAt(0).toUpperCase() + formCue.slice(1);
+          if (curRep === 1 && announceExercise && elapsed < 1.2) {
+            // Avoid interrupting intro sentence on very first second
+          } else if (curRep % 2 === 0) {
+            speakCue(`${curRep}. ${formCue}`);
+          } else {
+            speakCue(`${curRep}`);
+          }
+        }
+      } else if (pIsRest) {
+        if (secInt === 10 && pLastRestBeep !== 10) {
+          pLastRestBeep = 10;
+          speakCue("Ten seconds.");
+        }
+      }
+
+      if (secInt <= 3 && secInt >= 1 && pLastCountdownBeep !== secInt) {
+        pLastCountdownBeep = secInt;
+        soundTick();
+        if (pIsRest) speakCue(`${secInt}`, { interrupt: true });
+      }
+
+      renderPosture();
+      if (pRemain <= 0) {
+        advancePostureStep(false);
+      }
+    }, 100);
   }
 
   function renderPosture() {
     const unlocked = getUnlockedWeek();
     if (selectedPostureWeek > unlocked) selectedPostureWeek = unlocked;
-    const plan = currentWeekPlan();
+    const plan = getAdaptivePlan();
     const ex = plan.exercises[pExIdx] || plan.exercises[0];
     const day = getDay(todayKey());
 
@@ -1361,13 +1907,79 @@
       strip.appendChild(pill);
     });
 
+    // Adaptive / Pain Strip
+    const adaptStrip = document.getElementById("adaptive-strip");
+    const adaptText = document.getElementById("adaptive-strip-text");
+    const clearPainBtn = document.getElementById("btn-clear-pain-flag");
+    adaptStrip.className = "adaptive-strip";
+    if (ex.lastPain >= 3) {
+      adaptStrip.classList.add("is-pain-stop");
+      adaptText.innerHTML = `<strong>STOP warning on ${escapeHtml(ex.name)}.</strong> Sharp pain (3/3) flagged last time. Skip or rest until pain-free.`;
+      clearPainBtn.hidden = false;
+    } else if (ex.lastPain === 2) {
+      adaptStrip.classList.add("is-floor");
+      adaptText.innerHTML = `<strong>Gentle adjustment.</strong> Lower-back discomfort (2/3) logged last time — smaller range &amp; shorter work.`;
+      clearPainBtn.hidden = false;
+    } else if (plan.mode === "floor") {
+      adaptStrip.classList.add("is-floor");
+      adaptText.innerHTML = `<strong>${plan.modeLabel}.</strong> ${plan.modeDesc}`;
+      clearPainBtn.hidden = true;
+    } else if (plan.mode === "challenge") {
+      adaptStrip.classList.add("is-challenge");
+      adaptText.innerHTML = `<strong>${plan.modeLabel}.</strong> ${plan.modeDesc}`;
+      clearPainBtn.hidden = true;
+    } else {
+      adaptText.innerHTML = `<strong>${plan.modeLabel}.</strong> ${plan.modeDesc}`;
+      clearPainBtn.hidden = true;
+    }
+
     // Done badge
     const doneBadge = document.getElementById("posture-done-badge");
     doneBadge.textContent = day.postureDone ? "Done today" : "Not done";
     doneBadge.className = "status-label" + (day.postureDone ? " is-done" : "");
     document.getElementById("btn-posture-mark-done").textContent = day.postureDone ? "Undo today's completion" : "Mark today's routine done";
 
-    // Ring visual
+    // Sync 3D viewport HUD & legend
+    if (activeView === "posture") {
+      ensureTrainer3D();
+    }
+    sync3DToCurrentExercise();
+
+    const cueOverlay = document.getElementById("stage3d-cue-overlay");
+    cueOverlay.textContent = pComplete ? "Session complete" : pCurrentCueText;
+    cueOverlay.className = "stage3d-cue-overlay" + (pIsRest ? " is-rest" : "");
+
+    const repBadge = document.getElementById("stage3d-rep-badge");
+    if (pRunning && !pIsRest && !pComplete) {
+      const elapsed = Math.max(0, pTotalDur - pRemain);
+      const repNum = Math.min(ex.targetReps, Math.floor(elapsed / ex.repDurationSec) + 1);
+      repBadge.textContent = `Rep ${repNum}/${ex.targetReps}${trainer3dSlowMo ? " · 0.5×" : ""}`;
+    } else if (pIsRest) {
+      repBadge.textContent = `Rest · ${Math.ceil(pRemain)}s`;
+    } else {
+      repBadge.textContent = trainer3dSlowMo ? "Demo · 0.5×" : "Demo · 1×";
+    }
+
+    // 3D control buttons state
+    document.getElementById("btn-view-side").classList.toggle("is-active", trainer3dView === "side");
+    document.getElementById("btn-view-front").classList.toggle("is-active", trainer3dView === "front");
+    document.getElementById("btn-slowmo").classList.toggle("is-active", trainer3dSlowMo);
+    document.getElementById("btn-demo-pause").textContent = trainer3dDemoPlaying ? "Pause Demo" : "Play Demo";
+    document.getElementById("btn-demo-pause").classList.toggle("is-active", !trainer3dDemoPlaying);
+
+    const voiceBtn = document.getElementById("btn-voice-toggle");
+    const voiceOn = Boolean(state.settings.voiceEnabled);
+    voiceBtn.textContent = voiceOn ? "Voice On" : "Voice Off";
+    voiceBtn.classList.toggle("is-voice-on", voiceOn);
+    voiceBtn.setAttribute("aria-pressed", String(voiceOn));
+
+    // Muscle legend
+    const legendEl = document.getElementById("muscle-legend");
+    legendEl.innerHTML = ex.meta.muscles.map((m) => `
+      <span class="muscle-pill"><span class="muscle-swatch" style="background:${m.color};"></span>${escapeHtml(m.label)}</span>
+    `).join("");
+
+    // Compact synced ring visual
     const ring = document.getElementById("posture-ring");
     const frac = pTotalDur > 0 ? Math.max(0, Math.min(1, pRemain / pTotalDur)) : 0;
     const offset = RING_CIRC_POSTURE * (pComplete ? 0 : (1 - frac));
@@ -1375,26 +1987,36 @@
     ring.setAttribute("class", "ring-progress" + (pComplete ? " is-done" : (pIsRest ? " is-rest" : "")));
 
     const phaseEl = document.getElementById("posture-phase");
+    const repCounterEl = document.getElementById("posture-rep-counter");
     if (pComplete) {
       phaseEl.textContent = "COMPLETE";
-      phaseEl.className = "ring-phase is-done";
+      phaseEl.className = "trainer-phase-tag is-done";
       document.getElementById("posture-clock").textContent = "DONE";
-      document.getElementById("posture-set-meta").textContent = `Week ${plan.week} logged`;
+      repCounterEl.textContent = "All sets complete";
+      document.getElementById("posture-set-meta").textContent = `Week ${plan.week} · ${plan.modeLabel}`;
       document.getElementById("posture-ex-name").textContent = "Great alignment work";
       document.getElementById("posture-ex-cue").textContent = "Notice how tall and open your shoulders feel. Keep ribs soft and feet flat.";
     } else if (pIsRest) {
       phaseEl.textContent = "REST";
-      phaseEl.className = "ring-phase is-rest";
+      phaseEl.className = "trainer-phase-tag is-rest";
       document.getElementById("posture-clock").textContent = formatClock(pRemain);
       const nextIsSame = pSetNum < ex.sets;
       const nextName = nextIsSame ? ex.name : (plan.exercises[pExIdx + 1]?.name || ex.name);
-      document.getElementById("posture-set-meta").textContent = `Up next: ${nextName}`;
-      document.getElementById("posture-ex-name").textContent = "Shake out & breathe";
-      document.getElementById("posture-ex-cue").textContent = "Slow exhale through the mouth. Prepare neutral pelvis before next set.";
+      repCounterEl.textContent = `Next: ${nextName}`;
+      document.getElementById("posture-set-meta").textContent = "Shake out & breathe slowly";
+      document.getElementById("posture-ex-name").textContent = "Recovery breath";
+      document.getElementById("posture-ex-cue").textContent = "Slow exhale through the mouth. Reset neutral pelvis before next set.";
     } else {
       phaseEl.textContent = pRunning ? "WORK" : "READY";
-      phaseEl.className = "ring-phase";
+      phaseEl.className = "trainer-phase-tag";
       document.getElementById("posture-clock").textContent = formatClock(pRemain);
+      if (pRunning) {
+        const elapsed = Math.max(0, pTotalDur - pRemain);
+        const repNum = Math.min(ex.targetReps, Math.floor(elapsed / ex.repDurationSec) + 1);
+        repCounterEl.textContent = `Rep ${repNum} / ${ex.targetReps}`;
+      } else {
+        repCounterEl.textContent = ex.name;
+      }
       document.getElementById("posture-set-meta").textContent = `Set ${pSetNum} / ${ex.sets} · ${ex.reps}`;
       document.getElementById("posture-ex-name").textContent = ex.name;
       document.getElementById("posture-ex-cue").textContent = ex.cue;
@@ -1402,7 +2024,7 @@
 
     document.getElementById("btn-posture-start").textContent = pRunning
       ? "Pause"
-      : (pComplete ? "Run Again" : (pRemain < pTotalDur ? "Resume" : "Start Routine"));
+      : (pComplete ? "Run Again" : (pRemain < pTotalDur ? "Resume" : "Start Trainer"));
 
     // Exercise list
     const listEl = document.getElementById("posture-exercise-list");
@@ -1410,14 +2032,17 @@
     plan.exercises.forEach((item, idx) => {
       const isDone = pComplete || idx < pExIdx;
       const isCurrent = !pComplete && idx === pExIdx;
+      const painTag = item.lastPain >= 3
+        ? " · ⚠ Pain 3"
+        : (item.lastPain === 2 ? " · Gentle" : "");
       const row = document.createElement("button");
       row.type = "button";
       row.className = "exercise-row" + (isCurrent ? " is-current" : "") + (isDone ? " is-done" : "");
       row.innerHTML = `
         <span class="exercise-row-idx">${isDone ? "✓" : idx + 1}</span>
         <span class="exercise-row-info">
-          <span class="exercise-row-name">${item.name}</span>
-          <span class="exercise-row-prescription">${item.sets} sets × ${item.reps} · ${plan.workSec}s work / ${plan.restSec}s rest</span>
+          <span class="exercise-row-name">${item.name}${painTag}</span>
+          <span class="exercise-row-prescription">${item.sets} set${item.sets === 1 ? "" : "s"} × ${item.reps} · ${item.workSec}s / ${item.restSec}s</span>
         </span>
       `;
       row.addEventListener("click", () => {
@@ -1425,10 +2050,13 @@
         pSetNum = 1;
         pIsRest = false;
         pComplete = false;
-        pTotalDur = plan.workSec;
-        pRemain = plan.workSec;
+        pTotalDur = item.workSec;
+        pRemain = item.workSec;
         pLastCountdownBeep = null;
+        pLastSpokenRep = 0;
+        pCurrentCueText = item.meta.formCues[0] || "Ribs down";
         if (pRunning) pEndAt = Date.now() + pRemain * 1000;
+        sync3DToCurrentExercise();
         renderPosture();
       });
       listEl.appendChild(row);
@@ -1444,35 +2072,73 @@
     renderStudyTimer();
   }
 
+  /* 3D & Voice Control Listeners */
+  document.getElementById("btn-view-side").addEventListener("click", () => {
+    trainer3dView = "side";
+    if (trainer3d) trainer3d.setView("side");
+    renderPosture();
+  });
+  document.getElementById("btn-view-front").addEventListener("click", () => {
+    trainer3dView = "front";
+    if (trainer3d) trainer3d.setView("front");
+    renderPosture();
+  });
+  document.getElementById("btn-slowmo").addEventListener("click", () => {
+    trainer3dSlowMo = !trainer3dSlowMo;
+    if (trainer3d) trainer3d.setSlowMo(trainer3dSlowMo);
+    renderPosture();
+  });
+  document.getElementById("btn-demo-pause").addEventListener("click", () => {
+    trainer3dDemoPlaying = !trainer3dDemoPlaying;
+    if (trainer3d) trainer3d.setPlaying(trainer3dDemoPlaying);
+    renderPosture();
+  });
+  document.getElementById("btn-cam-reset").addEventListener("click", () => {
+    if (trainer3d) trainer3d.resetCamera();
+    showToast("Camera reset");
+  });
+  document.getElementById("btn-voice-toggle").addEventListener("click", () => {
+    state.settings.voiceEnabled = !state.settings.voiceEnabled;
+    saveState();
+    if (!state.settings.voiceEnabled) cancelSpeech();
+    else speakCue("Trainer voice on", { force: true, interrupt: true });
+    renderPosture();
+  });
+  document.getElementById("btn-clear-pain-flag").addEventListener("click", () => {
+    const plan = getAdaptivePlan();
+    const ex = plan.exercises[pExIdx];
+    if (state.trainer?.lastPain) {
+      delete state.trainer.lastPain[ex.id];
+      saveState();
+    }
+    showToast(`Cleared pain flag for ${ex.name}`);
+    resetPostureSession(true);
+    renderToday();
+  });
+
   document.getElementById("btn-posture-start").addEventListener("click", () => {
     ensureAudio();
     if (pRunning) {
       pRunning = false;
       clearInterval(pInterval);
+      cancelSpeech();
       releaseWakeLock();
+      sync3DToCurrentExercise();
       renderPosture();
       return;
     }
     if (pComplete) {
       resetPostureSession(true);
     }
-    pRunning = true;
-    pEndAt = Date.now() + pRemain * 1000;
-    requestWakeLock();
-    soundTick();
-    renderPosture();
-    pInterval = setInterval(() => {
-      pRemain = Math.max(0, (pEndAt - Date.now()) / 1000);
-      const secInt = Math.ceil(pRemain);
-      if (secInt <= 3 && secInt >= 1 && pLastCountdownBeep !== secInt) {
-        pLastCountdownBeep = secInt;
-        soundTick();
-      }
-      renderPosture();
-      if (pRemain <= 0) {
-        advancePostureStep(false);
-      }
-    }, 200);
+    const plan = getAdaptivePlan();
+    const ex = plan.exercises[pExIdx];
+    if (ex.lastPain >= 3) {
+      showToast("Sharp pain flagged — clear flag only when pain-free.");
+      speakCue("Stop warning active. Please skip this exercise until pain-free.", { interrupt: true });
+      return;
+    }
+    const isFresh = pRemain >= pTotalDur - 0.5 && !pIsRest;
+    startPostureInterval(isFresh);
   });
 
   document.getElementById("btn-posture-skip").addEventListener("click", () => {
@@ -2411,6 +3077,15 @@
     state.settings.soundEnabled = true;
     soundBoxingBell(2);
     state.settings.soundEnabled = prev;
+  });
+
+  document.getElementById("btn-test-voice").addEventListener("click", () => {
+    if (!("speechSynthesis" in window)) {
+      showToast("Speech voice not supported in this browser");
+      return;
+    }
+    speakCue("One. Ribs down. Slow control, Ramis. Nice set!", { force: true, interrupt: true });
+    showToast("Playing voice cue");
   });
 
   document.getElementById("btn-enable-notifs").addEventListener("click", async () => {
